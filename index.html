@@ -9,8 +9,8 @@
   <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Pursue">
-  <title>Pursue | Youth Group Directory</title>
+  <meta name="apple-mobile-web-app-title" content="Pursue | Leader Directory">
+  <title>Pursue | Leader Directory</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icons/pursue-icon.png">
   <link rel="apple-touch-icon" href="./icons/pursue-icon.png">
@@ -28,7 +28,7 @@
         <img class="brand-logo" src="./icons/pursue-icon.png" alt="">
         <div class="brand-title">
           <span class="brand-name">Pursue</span>
-          <span class="brand-tag">Youth Directory</span>
+          <span class="brand-tag">Leader Directory</span>
         </div>
       </div>
       <div class="top-nav-actions">
@@ -89,7 +89,7 @@
     <!-- Sign-in Panel -->
     <section class="panel auth-panel" id="auth-panel" aria-labelledby="sign-in-heading">
       <h2 id="sign-in-heading">Pursue member access</h2>
-      <p class="hint" style="margin-bottom: 20px;">Sign in with your invited email, the shared directory password, and your passkey.</p>
+      <p class="hint" style="margin-bottom: 20px;">Sign in with your invited email, the leaders password, and your passkey.</p>
       <div id="passkey-enrollment-panel" hidden>
         <p class="hint">Your one-time invitation is ready. Add a passkey for this account before it expires. Existing passkeys are not replaced.</p>
         <button class="submit-button" id="register-passkey-button" type="button">Add passkey</button>
@@ -101,9 +101,9 @@
             <input id="sign-in-email" name="email" type="email" autocomplete="username" required placeholder="you@example.com">
           </div>
           <div class="field">
-            <label for="sign-in-password">Directory Password</label>
+            <label for="sign-in-password">Leaders password</label>
             <div class="input-wrapper">
-              <input id="sign-in-password" name="password" type="password" autocomplete="current-password" required placeholder="Enter shared password">
+              <input id="sign-in-password" name="password" type="password" autocomplete="current-password" required placeholder="Enter leaders password">
               <button type="button" class="toggle-password-btn" data-target="sign-in-password" aria-label="Show password">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
@@ -123,7 +123,7 @@
     <div class="account-row" id="account-row" hidden>
       <div class="account-status" id="signed-in-as">
         <span class="status-dot"></span>
-        <span>Pursue Directory</span>
+        <span>Pursue | Leader Directory</span>
         <span id="signed-in-email" class="hint"></span>
         <span class="editor-badge" id="editor-active-badge" hidden>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">

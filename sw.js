@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pursue-directory-v7';
+const CACHE_NAME = 'pursue-directory-v9';
 const APP_SHELL = [
   './',
   './index.html',

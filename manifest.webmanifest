@@ -1,7 +1,7 @@
 {
-  "name": "Pursue Youth Directory",
+  "name": "Pursue | Leader Directory",
   "short_name": "Pursue",
-  "description": "Pursue youth community directory and member roster.",
+  "description": "Pursue leader community directory and member roster.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

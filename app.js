@@ -1,11 +1,7 @@
 // Configuration
     const SUPABASE_URL = "https://bvstmtteutzfwqdiovrm.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_NG0wfl0zb4nfZA-rMsTkJQ_EDX5smgk";
-    // When running the local dev server (port 3000), route via local proxy to prevent CORS blocking
-    const isLocalDevServer = (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && window.location.port === "3000";
-    const DIRECTORY_FUNCTION_URL = isLocalDevServer
-      ? "/functions/v1/pursue-directory"
-      : `${SUPABASE_URL}/functions/v1/pursue-directory`;
+    const DIRECTORY_FUNCTION_URL = "/functions/v1/pursue-directory";
     const MAX_PHOTO_SIZE = 20 * 1024 * 1024;
     const MAX_COMPRESSED_PHOTO_SIZE = 200 * 1024;
     const PHOTO_BUCKET = "pursue-people";
@@ -1070,7 +1066,7 @@
       if (navigator.share) {
         try {
           await navigator.share({
-            title: `${currentDetailPerson.name} - Pursue Directory`,
+            title: `${currentDetailPerson.name} - Pursue | Leader Directory`,
             text,
           });
         } catch (err) {}
@@ -1566,10 +1562,10 @@
 
     // Edge Function API Call
     async function callDirectory(action, {
-      password = activePassword,
       editorPassword,
       sessionToken = activeSessionToken,
       accessToken,
+      passwordAssertion,
       fields = {},
     } = {}) {
       const headers = {
@@ -1580,9 +1576,9 @@
       if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
       const body = JSON.stringify({
         action,
-        password,
         session_token: sessionToken,
         ...(editorPassword ? { editor_password: editorPassword } : {}),
+        ...(passwordAssertion ? { password_assertion: passwordAssertion } : {}),
         ...fields,
       });
 
@@ -1590,6 +1586,21 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
       return result;
+    }
+
+    async function verifyLeadersPassword(email, password) {
+      const response = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ email, password }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
+      if (typeof result.password_assertion !== "string") {
+        throw new Error("The server did not return a password verification assertion.");
+      }
+      return result.password_assertion;
     }
 
     async function loadPeople() {
@@ -1763,15 +1774,18 @@
         throw new Error("Open a valid one-time invitation link to register a passkey.");
       }
 
+      const passwordAssertion = isAdditional
+        ? await verifyLeadersPassword(activeEmail, activePassword)
+        : "";
       const { options, challenge_id: challengeId } = await callDirectory("passkey-registration-options", {
-        password: isAdditional ? activePassword : "",
         sessionToken: isAdditional ? activeSessionToken : "",
+        passwordAssertion,
         fields: isAdditional ? {} : { invitation_token: pendingInvitationToken },
       });
       const credential = await window.SimpleWebAuthnBrowser.startRegistration({ optionsJSON: options });
       await callDirectory("passkey-registration-verify", {
-        password: isAdditional ? activePassword : "",
         sessionToken: isAdditional ? activeSessionToken : "",
+        passwordAssertion,
         fields: {
           ...(isAdditional ? {} : { invitation_token: pendingInvitationToken }),
           challenge_id: challengeId,
@@ -1957,16 +1971,17 @@
           || typeof window.SimpleWebAuthnBrowser.startAuthentication !== "function") {
           throw new Error("Passkeys are not supported by this browser.");
         }
+        const passwordAssertion = await verifyLeadersPassword(email, password);
 
         const { options, challenge_id: challengeId } = await callDirectory("passkey-auth-options", {
-          password,
           sessionToken: "",
+          passwordAssertion,
           fields: { email },
         });
         const credential = await window.SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: options });
         const { session_token: sessionToken } = await callDirectory("passkey-auth-verify", {
-          password,
           sessionToken: "",
+          passwordAssertion,
           fields: {
             email,
             challenge_id: challengeId,

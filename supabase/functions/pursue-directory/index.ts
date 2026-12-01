@@ -7,6 +7,7 @@ import {
   type AuthenticationResponseJSON,
   type RegistrationResponseJSON,
 } from "npm:@simplewebauthn/server@13.2.2";
+import { verifyPasswordAssertion } from "./password-assertion.mjs";
 
 // Allow requests from the production site, GitHub Pages, or local development.
 const PRODUCTION_ORIGIN = "https://pursuedirectory-leaders.onrender.com";
@@ -87,6 +88,7 @@ function getAdultRoles(value: unknown, grade: string) {
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL");
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const sessionSecret = Deno.env.get("SESSION_SECRET") || "";
 
 if (!supabaseUrl || !serviceRoleKey) {
   throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured.");
@@ -101,6 +103,17 @@ function jsonResponse(body: unknown, status = 200, origin: string | null = null)
     status,
     headers: { ...getCorsHeaders(origin), "Content-Type": "application/json" },
   });
+}
+
+async function passwordAssertionError(assertion: unknown, email: string, origin: string | null) {
+  if (sessionSecret.length < 32) {
+    return jsonResponse({ error: "Password sign-in verification is not configured." }, 503, origin);
+  }
+  if (typeof assertion !== "string"
+    || !await verifyPasswordAssertion(assertion, email, sessionSecret)) {
+    return jsonResponse({ error: "Password verification is invalid or expired." }, 401, origin);
+  }
+  return null;
 }
 
 function getClientIp(request: Request) {
@@ -416,30 +429,18 @@ Deno.serve(async (request) => {
     }
     const getValue = (name: string) => input[name];
     const action = getValue("action");
-    const password = getValue("password");
     if (typeof action !== "string") {
       return jsonResponse({ error: "A valid action is required." }, 400, requestOrigin);
     }
 
     if (action === "passkey-auth-options") {
       const emailValue = getValue("email");
-      if (!validEmail(emailValue) || typeof password !== "string" || password.length < 1 || password.length > 256) {
-        return jsonResponse({ error: "Enter a valid email address and the shared directory password." }, 400, requestOrigin);
-      }
-      const { data: passwordValid, error: passwordError } = await supabase.rpc(
-        "verify_directory_password",
-        { p_password: password, p_ip_hash: await hashIp(getClientIp(request)) },
-      );
-      if (passwordError) {
-        if (passwordError.message.includes("too many password attempts")) {
-          return jsonResponse({ error: "Too many incorrect password attempts. Try again in 15 minutes." }, 429, requestOrigin);
-        }
-        throw passwordError;
-      }
-      if (!passwordValid) {
-        return jsonResponse({ error: "Incorrect password." }, 401, requestOrigin);
+      if (!validEmail(emailValue)) {
+        return jsonResponse({ error: "Enter a valid email address." }, 400, requestOrigin);
       }
       const email = emailValue.trim().toLowerCase();
+      const assertionError = await passwordAssertionError(getValue("password_assertion"), email, requestOrigin);
+      if (assertionError) return assertionError;
       const { rpID } = getWebAuthnContext(requestOrigin);
       const options = await generateAuthenticationOptions({
         rpID,
@@ -457,10 +458,9 @@ Deno.serve(async (request) => {
       if (!validEmail(emailValue) || !isAuthenticationResponse(credentialValue)) {
         return jsonResponse({ error: "The passkey response is invalid." }, 400, requestOrigin);
       }
-      if (typeof password !== "string" || password.length < 1 || password.length > 256) {
-        return jsonResponse({ error: "Enter the shared directory password." }, 400, requestOrigin);
-      }
       const email = emailValue.trim().toLowerCase();
+      const assertionError = await passwordAssertionError(getValue("password_assertion"), email, requestOrigin);
+      if (assertionError) return assertionError;
       const challenge = await consumePasskeyChallenge(challengeId, "authentication", { email });
       if (!challenge || typeof challenge.challenge !== "string") {
         return jsonResponse({ error: "This passkey request expired. Please try again." }, 401, requestOrigin);
@@ -518,20 +518,6 @@ Deno.serve(async (request) => {
         return jsonResponse({ error: "The email, password, or passkey is incorrect." }, 401, requestOrigin);
       }
 
-      const { data: passwordValid, error: passwordError } = await supabase.rpc(
-        "verify_directory_password",
-        { p_password: password, p_ip_hash: await hashIp(getClientIp(request)) },
-      );
-      if (passwordError) {
-        if (passwordError.message.includes("too many password attempts")) {
-          return jsonResponse({ error: "Too many incorrect password attempts. Try again in 15 minutes." }, 429, requestOrigin);
-        }
-        throw passwordError;
-      }
-      if (!passwordValid) {
-        return jsonResponse({ error: "The email, password, or passkey is incorrect." }, 401, requestOrigin);
-      }
-
       const newCounter = verification.authenticationInfo.newCounter;
       const { error: counterError } = await supabase
         .from("directory_passkeys")
@@ -568,22 +554,12 @@ Deno.serve(async (request) => {
         if (!activeSession) {
           return jsonResponse({ error: "Sign in before adding another passkey." }, 401, requestOrigin);
         }
-        if (typeof password !== "string" || password.length < 1 || password.length > 256) {
-          return jsonResponse({ error: "Enter the directory password to add another passkey." }, 400, requestOrigin);
-        }
-        const { data: passwordValid, error: passwordError } = await supabase.rpc(
-          "verify_directory_password",
-          { p_password: password, p_ip_hash: await hashIp(getClientIp(request)) },
+        const assertionError = await passwordAssertionError(
+          getValue("password_assertion"),
+          activeSession.email,
+          requestOrigin,
         );
-        if (passwordError) {
-          if (passwordError.message.includes("too many password attempts")) {
-            return jsonResponse({ error: "Too many incorrect password attempts. Try again in 15 minutes." }, 429, requestOrigin);
-          }
-          throw passwordError;
-        }
-        if (!passwordValid) {
-          return jsonResponse({ error: "The directory password is incorrect." }, 401, requestOrigin);
-        }
+        if (assertionError) return assertionError;
         registrationAccount = {
           user_id: activeSession.user_id,
           email: activeSession.email,
@@ -682,24 +658,6 @@ Deno.serve(async (request) => {
         }
       }
       return jsonResponse({ ok: true }, 200, requestOrigin);
-    }
-
-    if (typeof password !== "string" || password.length < 1 || password.length > 256) {
-      return jsonResponse({ error: "A valid action and password are required." }, 400, requestOrigin);
-    }
-
-    const { data: passwordValid, error: passwordError } = await supabase.rpc(
-      "verify_directory_password",
-      { p_password: password, p_ip_hash: await hashIp(getClientIp(request)) },
-    );
-    if (passwordError) {
-      if (passwordError.message.includes("too many password attempts")) {
-        return jsonResponse({ error: "Too many incorrect password attempts. Try again in 15 minutes." }, 429, requestOrigin);
-      }
-      throw passwordError;
-    }
-    if (!passwordValid) {
-      return jsonResponse({ error: "Incorrect password." }, 401, requestOrigin);
     }
 
     const activeSession = await getActiveDirectorySession(getValue("session_token"));

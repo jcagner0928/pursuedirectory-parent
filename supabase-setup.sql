@@ -17,39 +17,33 @@
 --   3. Copy the entire contents of this file into the query editor and click
 --      Run. Wait for the query to finish and check the Results panel for errors.
 --      Running this script again is safe for the included table/column setup;
---      it does not set or reveal either password.
+--      it removes the old shared-password hash, but does not set or reveal a
+--      password.
 --      Profile additions, edits, deletions, and restores are logged for one
 --      month. Deleted profiles and their photos are purged after that period
 --      the next time the directory is loaded.
 --
--- STEP 2 - Set the directory and editor passwords
---   1. Copy the password SQL example below into a separate SQL Editor query,
---      removing the leading "--" comment markers from every SQL line.
---   2. Replace both placeholders with two different, strong passwords, then
---      run that query. The database stores password hashes, not the raw values.
---   3. Save both passwords securely. Members use the directory password when
---      signing in; editors also use the editor password for editing/inviting.
---      Running the example again changes both passwords for everyone.
---   If a password contains a single quote, double that quote inside the SQL
---   literal, for example O'Hare must be written as O''Hare.
+-- STEP 2 - Configure server-side password verification
+--   1. In the Render Dashboard, open the pursuedirectory-leaders web service's
+--      Environment settings and set LEADERS_PASSWORD to the shared leaders
+--      password. This service runs server.js and performs password checks;
+--      setting variables on a different Render service does not configure it.
+--   2. Use the existing SESSION_SECRET value, or if none is configured, set a
+--      random secret of at least 32 characters on this Render service. Set the
+--      exact same value as a Supabase Edge Function secret in Step 3. Service
+--      environment variables are not shared automatically.
+--   3. Never put either value in app.js, SQL, a client bundle, or a commit.
 --
--- insert into public.directory_settings (id, password_hash, edit_password_hash)
+-- To set/update the separate editor password, run this query after replacing
+-- the placeholder. The editor password remains verified by the Edge Function.
+-- insert into public.directory_settings (id, edit_password_hash)
 -- values (
 --   true,
---   extensions.crypt('<CHOOSE A DIRECTORY PASSWORD>', extensions.gen_salt('bf', 12)),
---   extensions.crypt('<CHOOSE A DIFFERENT EDITOR PASSWORD>', extensions.gen_salt('bf', 12))
+--   extensions.crypt('<CHOOSE AN EDITOR PASSWORD>', extensions.gen_salt('bf', 12))
 -- )
 -- on conflict (id) do update
---   set password_hash = excluded.password_hash,
---       edit_password_hash = excluded.edit_password_hash,
+--   set edit_password_hash = excluded.edit_password_hash,
 --       updated_at = now();
---
--- To change only the editor password later, run this separately after replacing
--- the placeholder with the new editor password:
--- update public.directory_settings
--- set edit_password_hash = extensions.crypt('<NEW EDITOR PASSWORD>', extensions.gen_salt('bf', 12)),
---     updated_at = now()
--- where id = true;
 --
 -- STEP 3 - Configure and deploy the Edge Function
 --   1. Install the Supabase CLI using Supabase's official Windows instructions.
@@ -62,7 +56,8 @@
 --      SUPABASE_SERVICE_ROLE_KEY with the project's current
 --      service-role/secret key. If a key was previously exposed, rotate it
 --      before saving the replacement. Never put this key in app.js or commit it.
---   5. From the repository root, deploy the function:
+--   5. Add SESSION_SECRET with the same value configured on the Render service.
+--   6. From the repository root, deploy the function:
 --        supabase functions deploy pursue-directory
 --      SUPABASE_URL is provided automatically by Supabase. APP_ORIGIN defaults
 --      to https://pursuedirectory-leaders.onrender.com; if you set it yourself,
@@ -74,10 +69,13 @@
 --      never substitute the service-role key. If you use another Supabase
 --      project, also update the Supabase hostnames in index.html's Content
 --      Security Policy and preconnect link.
---   2. If Render deploys from Git, commit and push the changed website files
+--   2. The Render web service must start with npm start; server.js listens on
+--      Render's PORT and binds to 0.0.0.0. Add LEADERS_PASSWORD and SESSION_SECRET
+--      in this service's Environment settings before deployment.
+--   3. If Render deploys from Git, commit and push the changed website files
 --      to the configured branch. Otherwise use your usual Render deployment
 --      method. Wait for the deployment to finish.
---   3. Confirm the site opens at
+--   4. Confirm the site opens at
 --      https://pursuedirectory-leaders.onrender.com before creating the first
 --      invitation.
 --
@@ -89,7 +87,7 @@
 --   3. Copy the invitation_link returned in Results and send it privately to
 --      that person. The link expires in seven days and can be used once.
 --   4. The recipient opens the link on the device/browser where they want their
---      passkey, registers it, then signs in with their email, directory password,
+--      passkey, registers it, then signs in with their email, leaders password,
 --      and passkey.
 --
 -- STEP 6 - Invite additional members
@@ -108,12 +106,17 @@
 
 create extension if not exists pgcrypto with schema extensions;
 
+drop function if exists public.verify_directory_password(text, text);
+drop table if exists public.directory_login_attempts;
+
 create table if not exists public.directory_settings (
   id boolean primary key default true check (id),
-  password_hash text not null,
   edit_password_hash text,
   updated_at timestamptz not null default now()
 );
+
+alter table public.directory_settings
+  drop column if exists password_hash;
 
 alter table public.directory_settings
   add column if not exists edit_password_hash text;
@@ -230,70 +233,6 @@ grant all on public.directory_sessions to service_role;
 alter table public.directory_settings enable row level security;
 revoke all on public.directory_settings from anon, authenticated;
 grant all on public.directory_settings to service_role;
-
-create table if not exists public.directory_login_attempts (
-  ip_hash text primary key,
-  window_started_at timestamptz not null default now(),
-  attempts integer not null default 0
-);
-
-alter table public.directory_login_attempts enable row level security;
-revoke all on public.directory_login_attempts from anon, authenticated;
-grant all on public.directory_login_attempts to service_role;
-
-create or replace function public.verify_directory_password(
-  p_password text,
-  p_ip_hash text
-)
-returns boolean
-language plpgsql
-security definer
-set search_path = public, extensions
-as $$
-declare
-  attempt_count integer;
-  stored_hash text;
-  is_valid boolean;
-begin
-  if coalesce(auth.role(), '') <> 'service_role' then
-    raise exception 'forbidden';
-  end if;
-
-  insert into public.directory_login_attempts (ip_hash, attempts)
-  values (p_ip_hash, 1)
-  on conflict (ip_hash) do update
-    set attempts = case
-          when directory_login_attempts.window_started_at < now() - interval '15 minutes' then 1
-          else directory_login_attempts.attempts + 1
-        end,
-        window_started_at = case
-          when directory_login_attempts.window_started_at < now() - interval '15 minutes' then now()
-          else directory_login_attempts.window_started_at
-        end
-  returning attempts into attempt_count;
-
-  if attempt_count > 10 then
-    raise exception 'too many password attempts; try again later';
-  end if;
-
-  select password_hash into stored_hash
-  from public.directory_settings
-  where id = true;
-
-  if stored_hash is null then
-    return false;
-  end if;
-
-  is_valid := stored_hash = extensions.crypt(p_password, stored_hash);
-  if is_valid then
-    delete from public.directory_login_attempts where ip_hash = p_ip_hash;
-  end if;
-  return is_valid;
-end;
-$$;
-
-revoke all on function public.verify_directory_password(text, text) from public, anon, authenticated;
-grant execute on function public.verify_directory_password(text, text) to service_role;
 
 create table if not exists public.directory_edit_login_attempts (
   ip_hash text primary key,

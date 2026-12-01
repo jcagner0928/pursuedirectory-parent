@@ -1,10 +1,11 @@
 {
   "name": "pursuedirectory-parent",
   "version": "1.0.0",
-  "description": "Pursue Youth Directory application",
+  "description": "Pursue | Leader Directory application",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "keywords": [],
   "author": "",
