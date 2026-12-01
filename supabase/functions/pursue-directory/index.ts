@@ -10,7 +10,9 @@ import {
 import { verifyPasswordAssertion } from "./password-assertion.mjs";
 
 // Allow requests from the production site, GitHub Pages, or local development.
-const PRODUCTION_ORIGIN = "https://pursuedirectory-leaders.onrender.com";
+const PRODUCTION_ORIGIN = "https://pursuedirectory-leaders-991f.onrender.com";
+const LEGACY_PRODUCTION_ORIGIN = "https://pursuedirectory-leaders.onrender.com";
+const PRODUCTION_ORIGINS = new Set([PRODUCTION_ORIGIN, LEGACY_PRODUCTION_ORIGIN]);
 const DEFAULT_ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || PRODUCTION_ORIGIN;
 const SITE_ORIGIN = Deno.env.get("APP_ORIGIN") || PRODUCTION_ORIGIN;
 const RP_NAME = "Pursue Youth Directory";
@@ -18,7 +20,7 @@ const RP_NAME = "Pursue Youth Directory";
 function getWebAuthnContext(requestOrigin: string | null) {
   if (!requestOrigin) throw new Error("A browser origin is required for passkey authentication.");
   const originUrl = new URL(requestOrigin);
-  const isProductionOrigin = requestOrigin === PRODUCTION_ORIGIN;
+  const isProductionOrigin = PRODUCTION_ORIGINS.has(requestOrigin);
   const isLocalOrigin = (originUrl.protocol === "http:" || originUrl.protocol === "https:")
     && (originUrl.hostname === "localhost" || originUrl.hostname === "127.0.0.1");
   if (!isProductionOrigin && !isLocalOrigin) {
@@ -31,7 +33,7 @@ function getCorsHeaders(requestOrigin: string | null) {
   let origin = DEFAULT_ALLOWED_ORIGIN;
   if (requestOrigin) {
     if (
-      requestOrigin === PRODUCTION_ORIGIN ||
+      PRODUCTION_ORIGINS.has(requestOrigin) ||
       requestOrigin === DEFAULT_ALLOWED_ORIGIN ||
       requestOrigin.endsWith(".github.io") ||
       requestOrigin.endsWith(".supabase.co") ||

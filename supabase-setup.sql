@@ -60,8 +60,10 @@
 --   6. From the repository root, deploy the function:
 --        supabase functions deploy pursue-directory
 --      SUPABASE_URL is provided automatically by Supabase. APP_ORIGIN defaults
---      to https://pursuedirectory-leaders.onrender.com; if you set it yourself,
---      use that exact origin with no trailing slash.
+--      to https://pursuedirectory-leaders-991f.onrender.com; if you set it yourself,
+--      update it to that exact origin with no trailing slash. Existing passkeys
+--      created on the old hostname cannot be used on this hostname; create a
+--      fresh invitation and register a new passkey for each account.
 --
 -- STEP 4 - Publish the website
 --   1. In app.js, SUPABASE_URL and SUPABASE_ANON_KEY must identify this same
@@ -74,18 +76,21 @@
 --      included render.yaml declares the service, npm start command, and
 --      LEADERS_PASSWORD/SESSION_SECRET environment variables.
 --   3. Replace the existing Static Site with the Web Service only when ready.
---      Keep the hostname https://pursuedirectory-leaders.onrender.com exactly
---      the same; passkeys are bound to that origin. The previous service must
---      be removed before its name/hostname can be reused.
+--      Use the hostname https://pursuedirectory-leaders-991f.onrender.com.
+--      Passkeys are bound to their original site hostname, so old passkeys
+--      registered at another hostname must be registered again on this site.
 --   4. In the new service's Environment settings, enter LEADERS_PASSWORD and
 --      SESSION_SECRET. The SESSION_SECRET must match the Supabase Edge secret.
 --   5. Push the changed files to the configured branch and wait for Render to
 --      finish building and starting the Web Service.
 --   6. Confirm the site opens at
---      https://pursuedirectory-leaders.onrender.com before creating the first
+--      https://pursuedirectory-leaders-991f.onrender.com before creating the first
 --      invitation.
 --
 -- STEP 5 - Create the first administrator's setup link
+--   For an existing administrator moving from the old hostname, rerun this
+--   bootstrap query with their existing email to let them register a passkey
+--   for the new hostname.
 --   1. Copy the bootstrap query below into a new SQL Editor query, removing
 --      the leading "--" comment markers from every SQL line.
 --   2. Replace <FIRST_ADMIN_EMAIL> with the administrator's real email address.
@@ -191,7 +196,7 @@ create table if not exists public.directory_invitations (
 --   from new_account cross join new_token
 --   returning id
 -- )
--- select 'https://pursuedirectory-leaders.onrender.com/#invite=' || new_token.token
+-- select 'https://pursuedirectory-leaders-991f.onrender.com/#invite=' || new_token.token
 --   as invitation_link
 -- from new_token cross join new_invitation;
 -- After that person registers a passkey and signs in, editors can invite others

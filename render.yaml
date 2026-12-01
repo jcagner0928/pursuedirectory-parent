@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: pursuedirectory-leaders
+    name: pursuedirectory-leaders-991f
     runtime: node
     plan: free
     buildCommand: npm install

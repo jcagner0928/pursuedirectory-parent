@@ -110,6 +110,8 @@ test('passkey sign-in uses server password proofs and preserves directory-issued
 
   assert.equal(edgeFunction.includes('verify_directory_password'), false);
   assert.match(edgeFunction, /passwordAssertionError\(getValue\("password_assertion"\), email, requestOrigin\)/);
+  assert.match(edgeFunction, /PRODUCTION_ORIGIN = "https:\/\/pursuedirectory-leaders-991f\.onrender\.com"/);
+  assert.match(edgeFunction, /PRODUCTION_ORIGINS\.has\(requestOrigin\)/);
   assert.match(passkeyVerify, /if \(!verification\.verified\)/);
   assert.match(passkeyVerify, /const sessionToken = encodeBase64Url\(crypto\.getRandomValues\(new Uint8Array\(32\)\)\)/);
   assert.match(passkeyVerify, /from\("directory_sessions"\)\.insert/);
