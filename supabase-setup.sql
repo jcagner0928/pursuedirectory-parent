@@ -69,13 +69,19 @@
 --      never substitute the service-role key. If you use another Supabase
 --      project, also update the Supabase hostnames in index.html's Content
 --      Security Policy and preconnect link.
---   2. The Render web service must start with npm start; server.js listens on
---      Render's PORT and binds to 0.0.0.0. Add LEADERS_PASSWORD and SESSION_SECRET
---      in this service's Environment settings before deployment.
---   3. If Render deploys from Git, commit and push the changed website files
---      to the configured branch. Otherwise use your usual Render deployment
---      method. Wait for the deployment to finish.
---   4. Confirm the site opens at
+--   2. This app must run as a Render Web Service, not a Static Site: the
+--      password and directory API routes are handled by server.js. The
+--      included render.yaml declares the service, npm start command, and
+--      LEADERS_PASSWORD/SESSION_SECRET environment variables.
+--   3. Replace the existing Static Site with the Web Service only when ready.
+--      Keep the hostname https://pursuedirectory-leaders.onrender.com exactly
+--      the same; passkeys are bound to that origin. The previous service must
+--      be removed before its name/hostname can be reused.
+--   4. In the new service's Environment settings, enter LEADERS_PASSWORD and
+--      SESSION_SECRET. The SESSION_SECRET must match the Supabase Edge secret.
+--   5. Push the changed files to the configured branch and wait for Render to
+--      finish building and starting the Web Service.
+--   6. Confirm the site opens at
 --      https://pursuedirectory-leaders.onrender.com before creating the first
 --      invitation.
 --
