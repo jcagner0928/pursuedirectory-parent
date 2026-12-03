@@ -690,6 +690,17 @@ Deno.serve(async (request) => {
         { p_password: editorPassword, p_ip_hash: await hashIp(getClientIp(request)) },
       );
       if (editorPasswordError) {
+        const editorPasswordErrorText = `${editorPasswordError.message || ""} ${editorPasswordError.details || ""} ${editorPasswordError.hint || ""}`.toLowerCase();
+        if (
+          editorPasswordError.code === "PGRST202"
+          || editorPasswordErrorText.includes("could not find the function")
+          || editorPasswordErrorText.includes("verify_directory_edit_password")
+          || editorPasswordErrorText.includes("schema cache")
+        ) {
+          return jsonResponse({
+            error: "Editor access is not configured. An administrator must run supabase-setup.sql and set the editor password in Supabase.",
+          }, 503, requestOrigin);
+        }
         if (editorPasswordError.message.includes("too many password attempts")) {
           return jsonResponse({ error: "Too many incorrect editor password attempts. Try again in 15 minutes." }, 429, requestOrigin);
         }

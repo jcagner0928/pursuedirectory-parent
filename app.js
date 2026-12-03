@@ -29,6 +29,14 @@
     const moonIcon = themeToggleBtn.querySelector(".moon-icon");
     const metaThemeColor = document.querySelector("#meta-theme-color");
     let deferredInstallPrompt = null;
+    const isIOSDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+    if (isIOSDevice) {
+      installAppBtn.hidden = false;
+      installAppBtn.title = "Add to Home Screen";
+      installAppBtn.setAttribute("aria-label", "Add to Home Screen");
+    }
 
     function setTheme(theme) {
       document.documentElement.setAttribute("data-theme", theme);
@@ -62,7 +70,12 @@
 
     installAppBtn.addEventListener("click", async () => {
       if (!deferredInstallPrompt) {
-        showToast("Use Chrome's install button to add Pursue to your desktop.", "info");
+        showToast(
+          isIOSDevice
+            ? "To install Pursue, tap Share in Safari, then choose Add to Home Screen."
+            : "Use Chrome's install button to add Pursue to your desktop.",
+          "info"
+        );
         return;
       }
 

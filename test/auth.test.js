@@ -103,6 +103,12 @@ test('directory actions remain unauthorized without an active directory session'
   assert.match(edgeFunction.slice(deniedSessionResponse, listAction), /return jsonResponse\(\{ error: "Your sign-in expired[\s\S]*?401/);
 });
 
+test('editor verification reports missing Supabase configuration instead of a generic server error', () => {
+  assert.match(edgeFunction, /editorPasswordError\.code === "PGRST202"/);
+  assert.match(edgeFunction, /Editor access is not configured\. An administrator must run supabase-setup\.sql and set the editor password in Supabase\./);
+  assert.match(edgeFunction, /503, requestOrigin/);
+});
+
 test('passkey sign-in uses server password proofs and preserves directory-issued sessions', () => {
   const verifyStart = edgeFunction.indexOf('if (action === "passkey-auth-verify")');
   const verifyEnd = edgeFunction.indexOf('if (action === "passkey-registration-options"', verifyStart);
